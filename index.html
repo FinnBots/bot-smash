@@ -1571,10 +1571,10 @@ if(!HEADLESS){
     try{ return !document.body.classList.contains('mode-paid') && matchMedia('(pointer: coarse)').matches
               && Math.min(innerWidth, innerHeight) < 600; }catch(e){ return false; }
   }
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){}
-    const r=newRun();
+  function assist(r){
     if(phoneAssist()){ r.paddleW=DIFFICULTY.assistPaddleW; r.paddleX=r.targetX=(VIEW.w-r.paddleW)/2; r.ball.x=r.paddleX+r.paddleW/2; r.assist=true; }
     return r; }
+  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return assist(newRun()); }
   let s=freshRun(); let flash=0;
   // active gates the sim: Free auto-plays (true on load); Paid idles until entry.
   let active=true;
