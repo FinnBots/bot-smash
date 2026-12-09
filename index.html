@@ -1322,6 +1322,7 @@ const WALL = {
 const DIFFICULTY = {
   lives:3,
   paddleW:64, paddleH:10, paddleY:300,
+  assistPaddleW:96,            // FREE play on a phone, wave 1 only (9 Dec, Player Experience): a thumb must find the paddle. Paid/ranked runs never get it.
   paddleMaxSpeed:520,          // px/s — FINITE. This is half of the ceiling.
   ballR:7,                     // bead carries Bot 2969 art — sized to read
   baseSpeed:190,               // px/s at wave 1
@@ -1455,7 +1456,7 @@ function stepPhysics(s, dtMs, targetX){
   if(b.y<R){ b.y=R; b.vy=Math.abs(b.vy); ev.wall=true;
     // arcade: the first touch of the TOP wall halves the paddle for the rest of the wall
     if(DIFFICULTY.halveOnTopWall && !s.hitTopWall){
-      s.hitTopWall=true; const c=paddleCenter(s); s.paddleW=DIFFICULTY.paddleW/2;
+      s.hitTopWall=true; const c=paddleCenter(s); s.paddleW=s.paddleW/2;   // half of what it was (a wave-1 phone paddle halves to 48)
       s.paddleX=Math.max(0,Math.min(VIEW.w-s.paddleW, c-s.paddleW/2)); ev.halve=true;
     } }
 
@@ -1564,7 +1565,16 @@ if(!HEADLESS){
   /* EVERY run the page builds is dealt from today's seed (the daily-seed layer, fb-seed, is in <head>
        so FB_SEED exists before this line runs). A bare newRun() — the old restart() and the run built
        at load — carried on the previous run's stream: the free player never got today's challenge. */
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
+  /* FREE play on a phone gets a wider paddle on wave 1 (96, not 64): phone players lost a life in their first
+       2.5 s, the paddle too small for a thumb to find. Never in paid (body.mode-paid) — a ranked run is the arcade run. */
+  function phoneAssist(){
+    try{ return !document.body.classList.contains('mode-paid') && matchMedia('(pointer: coarse)').matches
+              && Math.min(innerWidth, innerHeight) < 600; }catch(e){ return false; }
+  }
+  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){}
+    const r=newRun();
+    if(phoneAssist()){ r.paddleW=DIFFICULTY.assistPaddleW; r.paddleX=r.targetX=(VIEW.w-r.paddleW)/2; r.ball.x=r.paddleX+r.paddleW/2; r.assist=true; }
+    return r; }
   let s=freshRun(); let flash=0;
   // active gates the sim: Free auto-plays (true on load); Paid idles until entry.
   let active=true;
@@ -1656,9 +1666,9 @@ if(!HEADLESS){
 
     // paddle — clean FDL bar (Bot 2969 rides the bead, not the paddle)
     const px=s.paddleX, py=DIFFICULTY.paddleY, pw=s.paddleW, ph=DIFFICULTY.paddleH;
-    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--plum')||'#5f4c57';
-    ctx.fillRect(px,py,pw,ph);
-    ctx.fillStyle='#3a6ff7'; ctx.fillRect(px,py,pw,2);
+    // bright brand amber with a light top edge (9 Dec): the old plum bar was near-invisible on the dark board
+    ctx.fillStyle=CFG.accent||'#f2a03d'; ctx.fillRect(px,py,pw,ph);
+    ctx.fillStyle='#fdf3e7'; ctx.fillRect(px,py,pw,2);
 
     // bead = Bot 2969 as a ROUND token (like Bot Pong); round amber fallback
     const R=DIFFICULTY.ballR, cx=s.ball.x, cy=s.ball.y;
@@ -3267,7 +3277,7 @@ var FB_FAMILY_CODEC = (function(){
   }catch(e){ /* the family layer must never break a game */ }
 })();
 </script>
-<script id="fb-coach" data-fb-goal="Bounce the ball and smash every brick." data-fb-touch="Drag the paddle" data-fb-keys="← → move">
+<script id="fb-coach" data-fb-goal="Bounce the ball and smash every brick." data-fb-touch="Drag the paddle. You have 3 lives" data-fb-keys="← → move">
 /* FinnBots COACH LAYER — the first 30 seconds (brief 1, 2026-10-27).
    Founder: "First 30 seconds of each of the six: starts instantly, the goal is obvious without reading, the first
    death/win feels good." Before this, a first-time player landed on a 115-193 word How to play card and had to read
