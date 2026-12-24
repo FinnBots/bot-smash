@@ -1367,7 +1367,7 @@ const WALL = {
 const DIFFICULTY = {
   lives:3,
   paddleW:64, paddleH:10, paddleY:300,
-  assistPaddleW:96,            // FREE play on a phone, wave 1 only (9 Dec, Player Experience): a thumb must find the paddle. Paid/ranked runs never get it.
+  assistPaddleW:96,            // FREE play, wave 1 only (9 Dec phones, 24 Dec everywhere): a newcomer must find the paddle. Paid/ranked runs never get it.
   paddleMaxSpeed:520,          // px/s — FINITE. This is half of the ceiling.
   ballR:7,                     // bead carries Bot 2969 art — sized to read
   baseSpeed:190,               // px/s at wave 1
@@ -1610,14 +1610,13 @@ if(!HEADLESS){
   /* EVERY run the page builds is dealt from today's seed (the daily-seed layer, fb-seed, is in <head>
        so FB_SEED exists before this line runs). A bare newRun() — the old restart() and the run built
        at load — carried on the previous run's stream: the free player never got today's challenge. */
-  /* FREE play on a phone gets a wider paddle on wave 1 (96, not 64): phone players lost a life in their first
-       2.5 s, the paddle too small for a thumb to find. Never in paid (body.mode-paid) — a ranked run is the arcade run. */
-  function phoneAssist(){
-    try{ return !document.body.classList.contains('mode-paid') && matchMedia('(pointer: coarse)').matches
-              && Math.min(innerWidth, innerHeight) < 600; }catch(e){ return false; }
+  /* FREE play gets a wider paddle on wave 1 (96, not 64), on every device since 24 Dec: on a laptop a casual player's first
+       life lasted 8 s (phones, which had it from 9 Dec: 25 s). Never in paid (body.mode-paid) — a ranked run is the arcade run. */
+  function freeAssist(){
+    try{ return !document.body.classList.contains('mode-paid'); }catch(e){ return false; }
   }
   function assist(r){
-    if(phoneAssist()){ r.paddleW=DIFFICULTY.assistPaddleW; r.paddleX=r.targetX=(VIEW.w-r.paddleW)/2; r.ball.x=r.paddleX+r.paddleW/2; r.assist=true; }
+    if(freeAssist()){ r.paddleW=DIFFICULTY.assistPaddleW; r.paddleX=r.targetX=(VIEW.w-r.paddleW)/2; r.ball.x=r.paddleX+r.paddleW/2; r.assist=true; }
     return r; }
   function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return assist(newRun()); }
   let s=freshRun(); let flash=0;
@@ -1646,6 +1645,12 @@ if(!HEADLESS){
   window.addEventListener('pointerup',up);
   // mouse-hover control (desktop): follow cursor over the surface
   cv.addEventListener('mousemove',e=>{ s.targetX=pointerX(e.clientX); });
+  /* FREE play: the hand may be anywhere on the page. A thumb under the board (so it does not hide the paddle) and a mouse that
+     slides past the edge both used to leave the paddle standing still. Buttons, links and open cards keep their own taps. */
+  const elsewhere=e=>active && s.phase!=='dead' && e.target!==cv && !document.body.classList.contains('mode-paid')
+    && !(e.target.closest && e.target.closest('button,a,input,select,[role=button],.overlay,.modebar'));
+  addEventListener('pointerdown',e=>{ if(elsewhere(e)) down(e); });
+  addEventListener('pointermove',e=>{ if((e.pointerType==='mouse' || dragging) && elsewhere(e)) s.targetX=pointerX(e.clientX); });
 
   const keys={left:false,right:false};
   addEventListener('keydown',e=>{
@@ -1765,6 +1770,9 @@ if(!HEADLESS){
       // keyboard nudges the target toward the held edge at paddle max speed
       if(keys.left)  s.targetX -= DIFFICULTY.paddleMaxSpeed*(dt/1000);
       if(keys.right) s.targetX += DIFFICULTY.paddleMaxSpeed*(dt/1000);
+      /* nobody has touched the game yet: the bead waits on the paddle. The page runs for its first 1.6 s, so the bead used to
+         launch by itself and stop in the air beside the paddle: the first touch cost every newcomer a life (24 Dec 2026). */
+      if(s.serving && window.__fbHold && __fbHold.waiting && __fbHold.waiting()) s.serveTimer=DIFFICULTY.serveMs;
       while(acc>=FIXED){
         const before=s.lives;
         const ev=stepPhysics(s, FIXED, s.targetX);
