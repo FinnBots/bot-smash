@@ -1630,6 +1630,8 @@ if(!HEADLESS){
     return x-s.paddleW/2;
   }
   let dragging=false;
+  /* the game's own first-touch flag: the shared hold layer loads after this script, and on a slow connection the bead was away before it arrived */
+  let touched=false; ['pointerdown','touchstart','keydown'].forEach(k=>addEventListener(k,()=>{ touched=true; },{capture:true,once:true}));
   function down(e){ dragging=true; move(e); }
   function move(e){
     if(!dragging && e.type==='pointermove' && e.pointerType==='mouse' && e.buttons===0) return;
@@ -1772,7 +1774,7 @@ if(!HEADLESS){
       if(keys.right) s.targetX += DIFFICULTY.paddleMaxSpeed*(dt/1000);
       /* nobody has touched the game yet: the bead waits on the paddle. The page runs for its first 1.6 s, so the bead used to
          launch by itself and stop in the air beside the paddle: the first touch cost every newcomer a life (24 Dec 2026). */
-      if(s.serving && window.__fbHold && __fbHold.waiting && __fbHold.waiting()) s.serveTimer=DIFFICULTY.serveMs;
+      if(s.serving && !touched && !document.body.classList.contains('mode-paid')) s.serveTimer=DIFFICULTY.serveMs;
       while(acc>=FIXED){
         const before=s.lives;
         const ev=stepPhysics(s, FIXED, s.targetX);
