@@ -1704,23 +1704,50 @@ if(!HEADLESS){
   }
 
   // ---- render ------------------------------------------------------------
+  /* THE LOOK (26 Dec 2026, Founder: "low effort high effect game appearance fixes"). Drawing only: the bricks, bat and bead
+     are where they were and the same size; nothing here is read by stepPhysics. */
+  const bits=[]; let wasAlive=null, wall=null, lastDraw=0;
+  const mix=(hex,t)=>{ const n=parseInt(hex.slice(1),16), to=t<0?0:255, k=Math.abs(t);   // t<0 darker, t>0 lighter
+    return 'rgb('+[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v+(to-v)*k)).join(',')+')'; };
+  function rrect(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+  function gearAt(g,x,y,r,n,col){ g.fillStyle=col; g.beginPath();
+    for(let i=0;i<n;i++){ const t=i/n*Math.PI*2, q=Math.PI/n; for(const [o,m] of [[-.5,.82],[-.32,1],[.32,1],[.5,.82]]) g.lineTo(x+Math.cos(t+o*q*1.3)*r*m, y+Math.sin(t+o*q*1.3)*r*m); }
+    g.closePath(); g.moveTo(x+r*.36,y); g.arc(x,y,r*.36,0,Math.PI*2,true); g.fill(); }
+  function paintWall(){ const c=document.createElement('canvas'); c.width=VIEW.w*2; c.height=VIEW.h*2; const g=c.getContext('2d'); g.scale(2,2);
+    const v=g.createLinearGradient(0,0,0,VIEW.h); v.addColorStop(0,'#2b2140'); v.addColorStop(.55,'#231c36'); v.addColorStop(1,'#15111f'); g.fillStyle=v; g.fillRect(0,0,VIEW.w,VIEW.h);
+    g.strokeStyle='rgba(160,150,220,.07)'; g.lineWidth=1; for(let x=0;x<=VIEW.w;x+=80) for(let y=0;y<=VIEW.h;y+=64) g.strokeRect(x+.5,y+.5,80,64);
+    gearAt(g,92,236,52,12,'rgba(150,140,215,.10)'); gearAt(g,168,196,30,9,'rgba(150,140,215,.08)'); gearAt(g,398,214,66,14,'rgba(150,140,215,.10)'); gearAt(g,314,262,28,9,'rgba(150,140,215,.07)');
+    const q=g.createRadialGradient(VIEW.w/2,VIEW.h,10,VIEW.w/2,VIEW.h,250); q.addColorStop(0,'rgba(242,160,61,.16)'); q.addColorStop(1,'rgba(242,160,61,0)'); g.fillStyle=q; g.fillRect(0,0,VIEW.w,VIEW.h);
+    return c; }
+  function drawBrick(k){ const {x,y,w,h}=k;
+    ctx.fillStyle=mix(k.tint,-.5); rrect(ctx,x,y,w,h,2.5); ctx.fill();
+    ctx.fillStyle=k.tint; rrect(ctx,x,y,w,h-2.2,2.5); ctx.fill();
+    ctx.fillStyle=mix(k.tint,.45); ctx.fillRect(x+2.5,y+.8,w-5,1.6);
+    ctx.fillStyle=mix(k.tint,-.22); ctx.fillRect(x+2,y+h-4.6,w-4,2);
+    ctx.fillStyle=mix(k.tint,-.6); rrect(ctx,x+w/2-6,y+3.2,12,4.6,1.6); ctx.fill();                       /* a little robot face plate */
+    ctx.fillStyle='#fff'; ctx.fillRect(x+w/2-3.6,y+4.6,1.9,1.9); ctx.fillRect(x+w/2+1.7,y+4.6,1.9,1.9); }
   function draw(){
     ctx.clearRect(0,0,VIEW.w,VIEW.h);
-    ctx.fillStyle='#2a2230'; ctx.fillRect(0,0,VIEW.w,VIEW.h);
+    if(!wall) wall=paintWall(); ctx.drawImage(wall,0,0,VIEW.w,VIEW.h);
+    const now=performance.now(), dt=Math.min(50,now-lastDraw)/1000; lastDraw=now;
 
-    // bricks
-    for(const k of s.bricks){
-      if(!k.alive) continue;
-      ctx.fillStyle=k.tint; ctx.fillRect(k.x,k.y,k.w,k.h);
-      ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(k.x,k.y,k.w,2);
-      ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=1; ctx.strokeRect(k.x+.5,k.y+.5,k.w-1,k.h-1);
-    }
+    // bricks, and the pieces of the ones that just broke
+    const same=wasAlive && wasAlive.of===s.bricks;
+    s.bricks.forEach((k,i)=>{ if(k.alive){ drawBrick(k); return; }
+      if(same && wasAlive[i] && !reduce) for(let n=0;n<9;n++) bits.push({x:k.x+k.w*Math.random(),y:k.y+k.h*Math.random(),vx:(Math.random()-.5)*150,vy:-Math.random()*90,z:2+Math.random()*3.5,t:.55,c:n%3?k.tint:mix(k.tint,.5)}); });
+    wasAlive=s.bricks.map(k=>k.alive); wasAlive.of=s.bricks;
+    for(let i=bits.length-1;i>=0;i--){ const p=bits[i]; p.t-=dt; if(p.t<=0){ bits.splice(i,1); continue; } p.vy+=420*dt; p.x+=p.vx*dt; p.y+=p.vy*dt;
+      ctx.globalAlpha=Math.min(1,p.t*3); ctx.fillStyle=p.c; ctx.fillRect(p.x-p.z/2,p.y-p.z/2,p.z,p.z); } ctx.globalAlpha=1;
 
-    // paddle — clean FDL bar (Bot 2969 rides the bead, not the paddle)
-    const px=s.paddleX, py=DIFFICULTY.paddleY, pw=s.paddleW, ph=DIFFICULTY.paddleH;
-    // bright brand amber with a light top edge (9 Dec): the old plum bar was near-invisible on the dark board
-    ctx.fillStyle=CFG.accent||'#f2a03d'; ctx.fillRect(px,py,pw,ph);
-    ctx.fillStyle='#fdf3e7'; ctx.fillRect(px,py,pw,2);
+    // paddle: a steel-ended bat, exactly the old rectangle
+    const px=s.paddleX, py=DIFFICULTY.paddleY, pw=s.paddleW, ph=DIFFICULTY.paddleH, amb=CFG.accent||'#f2a03d';
+    ctx.fillStyle='rgba(0,0,0,.35)'; rrect(ctx,px+2,py+3,pw-4,ph,5); ctx.fill();
+    const pg=ctx.createLinearGradient(0,py,0,py+ph); pg.addColorStop(0,'#ffd79a'); pg.addColorStop(.35,amb); pg.addColorStop(1,'#b0611a'); ctx.fillStyle=pg; rrect(ctx,px,py,pw,ph,5); ctx.fill();
+    ctx.save(); ctx.clip(); const sg=ctx.createLinearGradient(0,py,0,py+ph); sg.addColorStop(0,'#eef4fa'); sg.addColorStop(1,'#6f7f92'); ctx.fillStyle=sg; ctx.fillRect(px,py,9,ph); ctx.fillRect(px+pw-9,py,9,ph); ctx.fillStyle='rgba(40,24,12,.55)'; ctx.fillRect(px+9,py,1.4,ph); ctx.fillRect(px+pw-10.4,py,1.4,ph); ctx.restore();
+    ctx.fillStyle='rgba(60,30,8,.55)'; for(const o of [-9,0,9]){ ctx.beginPath(); ctx.arc(px+pw/2+o,py+ph/2+.4,1.5,0,7); ctx.fill(); }
+
+    // a soft glow so the bead is easy to follow
+    { const g=ctx.createRadialGradient(s.ball.x,s.ball.y,2,s.ball.x,s.ball.y,20); g.addColorStop(0,'rgba(160,232,240,.42)'); g.addColorStop(1,'rgba(160,232,240,0)'); ctx.fillStyle=g; ctx.fillRect(s.ball.x-20,s.ball.y-20,40,40); }
 
     // bead = Bot 2969 as a ROUND token (like Bot Pong); round amber fallback
     const R=DIFFICULTY.ballR, cx=s.ball.x, cy=s.ball.y;
