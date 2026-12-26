@@ -1591,7 +1591,7 @@ if(!HEADLESS){
      context scaled by SS, so every existing draw call still works in game units while
      fillText gets SS times the pixels. SS is an integer, so pixel art still lands on whole
      device pixels. fitCanvas only touches cv.style, so the CSS size is unchanged. */
-  const SS=3;
+  const SS=3; const bits=[]; let wall=null;   // the look's pieces and painted wall (setBoard clears both)
   const BASE_W=cv.width, BASE_H=cv.height;   // the game's own size, before the supersample
   { const _w=cv.width, _h=cv.height; cv.width=_w*SS; cv.height=_h*SS;
     ctx.setTransform(SS,0,0,SS,0,0); ctx.imageSmoothingEnabled=false; }
@@ -1612,7 +1612,7 @@ if(!HEADLESS){
     const padY=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
     const availW=host.clientWidth-padX, availH=host.clientHeight-padY;
     if(availW<=0 || availH<=0) return;
-    const ar=BASE_W/BASE_H;
+    const ar=VIEW.w/VIEW.h;
     let w=availW; if(w/ar>availH) w=availH*ar;
     cv.style.width=Math.max(60,Math.floor(w))+'px';
     cv.style.height=Math.max(60,Math.floor(w/ar))+'px';
@@ -1641,7 +1641,30 @@ if(!HEADLESS){
   function assist(r){
     if(freeAssist()){ r.paddleW=DIFFICULTY.assistPaddleW; r.paddleX=r.targetX=(VIEW.w-r.paddleW)/2; r.ball.x=r.paddleX+r.paddleW/2; r.assist=true; }
     return r; }
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return assist(newRun()); }
+  /* THE BOARD'S SHAPE (26 Dec 2026). On an upright phone the wide board was a strip a quarter of the screen high, and a casual player
+     hit about 20 bricks in the first 30 seconds (simulated; now about 30 wide and 33 tall, and a first life lasts as long or longer). FREE play there gets a tall board with bigger pieces and a quicker bead; free play on a
+     wide screen keeps its board and gets the quicker bead. PAID IS ALWAYS THE RANKED BOARD, number for number (RANKED below). */
+  const RANKED={ w:VIEW.w, h:VIEW.h, padTop:WALL.padTop, brickH:WALL.brickH, paddleY:DIFFICULTY.paddleY, baseSpeed:DIFFICULTY.baseSpeed, assistPaddleW:DIFFICULTY.assistPaddleW };
+  function wantedBoard(){
+    if(!freeAssist()) return RANKED;
+    const host=cv.parentElement, cs=getComputedStyle(host);
+    const w=host.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0), h=host.clientHeight-(parseFloat(cs.paddingTop)||0)-(parseFloat(cs.paddingBottom)||0);
+    if(!(w>0 && w<500 && h>w*1.15)) return Object.assign({},RANKED,{ baseSpeed:FREE_SPEED, assistPaddleW:FREE_PADDLE });
+    const H=Math.min(420,Math.round(h/w*32)*10);                       // 320 wide, as tall as the phone allows, up to 420
+    return { w:320, h:H, padTop:H-354, brickH:18, paddleY:H-26, baseSpeed:TALL_SPEED, assistPaddleW:TALL_PADDLE };
+  }
+  const FREE_SPEED=235, FREE_PADDLE=126, TALL_SPEED=260, TALL_PADDLE=108;
+  function setBoard(){
+    const b=wantedBoard(), same=VIEW.w===b.w && VIEW.h===b.h;
+    VIEW.w=b.w; VIEW.h=b.h; WALL.padTop=b.padTop; WALL.brickH=b.brickH;
+    DIFFICULTY.paddleY=b.paddleY; DIFFICULTY.baseSpeed=b.baseSpeed; DIFFICULTY.assistPaddleW=b.assistPaddleW;
+    if(!same){ cv.width=VIEW.w*SS; cv.height=VIEW.h*SS; ctx.setTransform(SS,0,0,SS,0,0); ctx.imageSmoothingEnabled=false; wall=null; bits.length=0; }
+    fitCanvas(); }
+  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} setBoard(); return assist(newRun()); }
+  /* the page settles after this script runs (fonts, bars, a phone turned round): nobody has played yet, so deal the board again */
+  function resettle(){ if(touched || !active) return; const b=wantedBoard(); if(b.w!==VIEW.w || b.h!==VIEW.h) s=freshRun(); }
+  addEventListener('resize',resettle); setTimeout(resettle,130); setTimeout(resettle,520); setTimeout(resettle,1200);
+  let touched=false;
   let s=freshRun(); let flash=0;
   // active gates the sim: Free auto-plays (true on load); Paid idles until entry.
   let active=true;
@@ -1654,7 +1677,7 @@ if(!HEADLESS){
   }
   let dragging=false;
   /* the game's own first-touch flag: the shared hold layer loads after this script, and on a slow connection the bead was away before it arrived */
-  let touched=false; ['pointerdown','touchstart','keydown'].forEach(k=>addEventListener(k,()=>{ touched=true; },{capture:true,once:true}));
+  ['pointerdown','touchstart','keydown'].forEach(k=>addEventListener(k,()=>{ touched=true; },{capture:true,once:true}));
   function down(e){ dragging=true; move(e); }
   function move(e){
     if(!dragging && e.type==='pointermove' && e.pointerType==='mouse' && e.buttons===0) return;
@@ -1729,7 +1752,7 @@ if(!HEADLESS){
   // ---- render ------------------------------------------------------------
   /* THE LOOK (26 Dec 2026, Founder: "low effort high effect game appearance fixes"). Drawing only: the bricks, bat and bead
      are where they were and the same size; nothing here is read by stepPhysics. */
-  const bits=[]; let wasAlive=null, wall=null, lastDraw=0;
+  let wasAlive=null, lastDraw=0;
   const mix=(hex,t)=>{ const n=parseInt(hex.slice(1),16), to=t<0?0:255, k=Math.abs(t);   // t<0 darker, t>0 lighter
     return 'rgb('+[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v+(to-v)*k)).join(',')+')'; };
   function rrect(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
@@ -1739,7 +1762,7 @@ if(!HEADLESS){
   function paintWall(){ const c=document.createElement('canvas'); c.width=VIEW.w*2; c.height=VIEW.h*2; const g=c.getContext('2d'); g.scale(2,2);
     const v=g.createLinearGradient(0,0,0,VIEW.h); v.addColorStop(0,'#2b2140'); v.addColorStop(.55,'#231c36'); v.addColorStop(1,'#15111f'); g.fillStyle=v; g.fillRect(0,0,VIEW.w,VIEW.h);
     g.strokeStyle='rgba(160,150,220,.07)'; g.lineWidth=1; for(let x=0;x<=VIEW.w;x+=80) for(let y=0;y<=VIEW.h;y+=64) g.strokeRect(x+.5,y+.5,80,64);
-    gearAt(g,92,236,52,12,'rgba(150,140,215,.10)'); gearAt(g,168,196,30,9,'rgba(150,140,215,.08)'); gearAt(g,398,214,66,14,'rgba(150,140,215,.10)'); gearAt(g,314,262,28,9,'rgba(150,140,215,.07)');
+    for(const [x,y,r,n,a] of [[92,236,52,12,.10],[168,196,30,9,.08],[398,214,66,14,.10],[314,262,28,9,.07]]) gearAt(g,x*VIEW.w/480,y*VIEW.h/320,r,n,'rgba(150,140,215,'+a+')');
     const q=g.createRadialGradient(VIEW.w/2,VIEW.h,10,VIEW.w/2,VIEW.h,250); q.addColorStop(0,'rgba(242,160,61,.16)'); q.addColorStop(1,'rgba(242,160,61,0)'); g.fillStyle=q; g.fillRect(0,0,VIEW.w,VIEW.h);
     return c; }
   function drawBrick(k){ const {x,y,w,h}=k;
@@ -1747,8 +1770,8 @@ if(!HEADLESS){
     ctx.fillStyle=k.tint; rrect(ctx,x,y,w,h-2.2,2.5); ctx.fill();
     ctx.fillStyle=mix(k.tint,.45); ctx.fillRect(x+2.5,y+.8,w-5,1.6);
     ctx.fillStyle=mix(k.tint,-.22); ctx.fillRect(x+2,y+h-4.6,w-4,2);
-    ctx.fillStyle=mix(k.tint,-.6); rrect(ctx,x+w/2-6,y+3.2,12,4.6,1.6); ctx.fill();                       /* a little robot face plate */
-    ctx.fillStyle='#fff'; ctx.fillRect(x+w/2-3.6,y+4.6,1.9,1.9); ctx.fillRect(x+w/2+1.7,y+4.6,1.9,1.9); }
+    ctx.fillStyle=mix(k.tint,-.6); const fy=y+h/2-2.8; rrect(ctx,x+w/2-6,fy,12,4.6,1.6); ctx.fill();                       /* a little robot face plate */
+    ctx.fillStyle='#fff'; ctx.fillRect(x+w/2-3.6,fy+1.4,1.9,1.9); ctx.fillRect(x+w/2+1.7,fy+1.4,1.9,1.9); }
   function draw(){
     ctx.clearRect(0,0,VIEW.w,VIEW.h);
     if(!wall) wall=paintWall(); ctx.drawImage(wall,0,0,VIEW.w,VIEW.h);
@@ -1792,7 +1815,7 @@ if(!HEADLESS){
     if(s.serving){
       ctx.fillStyle='rgba(253,243,231,.85)'; ctx.font='16px "Jersey 15", monospace';
       ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillText('GET READY', VIEW.w/2, VIEW.h*0.62);
+      ctx.fillText(touched || !freeAssist() ? 'GET READY' : matchMedia('(pointer: coarse)').matches ? 'TOUCH TO START' : 'CLICK OR PRESS A KEY', VIEW.w/2, VIEW.h*0.62);
     }
     // life-lost / death flash
     if(flash>0 && !reduce){ ctx.fillStyle='rgba(242,160,61,'+(flash*0.5)+')'; ctx.fillRect(0,0,VIEW.w,VIEW.h); }
@@ -3460,7 +3483,7 @@ var FB_FAMILY_CODEC = (function(){
   }catch(e){ /* the family layer must never break a game */ }
 })();
 </script>
-<script id="fb-coach" data-fb-goal="Bounce the ball and smash every brick." data-fb-touch="Drag the paddle. You have 3 lives" data-fb-keys="← → move">
+<script id="fb-coach" data-fb-goal="Bounce the ball and smash every brick." data-fb-touch="Drag the paddle. You have 3 lives" data-fb-keys="Mouse or ← → to move. You have 3 lives">
 /* FinnBots COACH LAYER — the first 30 seconds (brief 1, 2026-10-27).
    Founder: "First 30 seconds of each of the six: starts instantly, the goal is obvious without reading, the first
    death/win feels good." Before this, a first-time player landed on a 115-193 word How to play card and had to read
